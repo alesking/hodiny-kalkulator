@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalkulátor hodin</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>Kalkulátor hodin</h1>
+
+    <section>
+      <div class="section-label">Pracovní doba</div>
+      <div id="work-rows"></div>
+      <button class="add-btn" onclick="addWork()">+ Přidat směnu</button>
+    </section>
+
+    <section>
+      <div class="section-label">Přestávky</div>
+      <div id="break-rows"></div>
+      <button class="add-btn" onclick="addBreak()">+ Přidat přestávku</button>
+    </section>
+
+    <button class="calc-btn" onclick="calculate()">Spočítat</button>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    let wc = 0, bc = 0;
+
+    function toMins(v) {
+      const [h, m] = v.split(':').map(Number);
+      return h * 60 + m;
+    }
+
+    function fmtDur(m) {
+      const h = Math.floor(m / 60), mn = m % 60;
+      return mn ? h + 'h ' + mn + 'min' : h + 'h';
+    }
+
+    function makeRow(container, idPrefix, tag, removable) {
+      const div = document.createElement('div');
+      div.id = 'row-' + idPrefix;
+      div.className = 'time-row';
+      div.innerHTML = `
+        <span class="tag">${tag}</span>
+        <input type="time" id="from-${idPrefix}" />
+        <span class="sep">→</span>
+        <input type="time" id="to-${idPrefix}" />
+        ${removable
+          ? `<button class="remove-btn" onclick="removeRow('${idPrefix}')">×</button>`
+          : '<div style="width:28px;"></div>'}
+      `;
+      document.getElementById(container).appendChild(div);
+    }
+
+    function addWork(f = '', t = '') {
+      wc++;
+      makeRow('work-rows', 'w' + wc, 'Směna', wc > 1);
+      document.getElementById('from-w' + wc).value = f;
+      document.getElementById('to-w' + wc).value = t;
+    }
+
+    function addBreak(f = '', t = '') {
+      bc++;
+      makeRow('break-rows', 'b' + bc, 'Přestávka', true);
+      document.getElementById('from-b' + bc).value = f;
+      document.getElementById('to-b' + bc).value = t;
+    }
+
+    function removeRow(id) {
+      const el = document.getElementById('row-' + id);
+      if (el) el.remove();
+    }
+
+    function getRows(prefix) {
+      const rows = [];
+      document.querySelectorAll('[id^="row-' + prefix + '"]').forEach(p => {
+        const id = p.id.replace('row-', '');
+        const f = document.getElementById('from-' + id);
+        const t = document.getElementById('to-' + id);
+        if (f && t && f.value && t.value) {
+          let d = toMins(t.value) - toMins(f.value);
+          if (d < 0) d += 1440;
+          rows.push({ from: f.value, to: t.value, mins: d });
+        }
+      });
+      return rows;
+    }
+
+    function calculate() {
+      const works = getRows('w');
+      const breaks = getRows('b');
+      const res = document.getElementById('result');
+
+      if (!works.length) {
+        res.innerHTML = '<p class="error">Vyplňte alespoň jednu směnu.</p>';
+        return;
+      }
+
+      const workTotal = works.reduce((s, r) => s + r.mins, 0);
+      const breakTotal = breaks.reduce((s, r) => s + r.mins, 0);
+      const net = Math.max(0, workTotal - breakTotal);
+
+      let rows = '';
+      works.forEach(r => {
+        rows += `<div class="detail-row"><span>${r.from} → ${r.to} <span class="badge badge-work">práce</span></span><span>+${fmtDur(r.mins)}</span></div>`;
+      });
+      breaks.forEach(r => {
+        rows += `<div class="detail-row"><span>${r.from} → ${r.to} <span class="badge badge-break">přestávka</span></span><span>−${fmtDur(r.mins)}</span></div>`;
+      });
+
+      res.innerHTML = `
+        <div class="result-card">
+          <div class="metric-grid">
+            <div class="metric"><div class="metric-lbl">Hrubá doba</div><div class="metric-val">${fmtDur(workTotal)}</div></div>
+            <div class="metric"><div class="metric-lbl">Přestávky</div><div class="metric-val">${fmtDur(breakTotal)}</div></div>
+            <div class="metric"><div class="metric-lbl">Odpracováno</div><div class="metric-val">${fmtDur(net)}</div></div>
+          </div>
+          <hr class="divider" />
+          ${rows}
+        </div>
+      `;
+    }
+
+    addWork('07:00', '16:00');
+    addBreak('12:00', '12:30');
+  </script>
+</body>
+</html>
